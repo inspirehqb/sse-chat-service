@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>可观测看板 · CMDCReport Agent API</title>
+<script src="/ui/echarts.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --line: #e3e8f0;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --green: #059669;
+    --orange: #d97706;
+    --red: #dc2626;
+    --purple: #7c3aed;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    font-size: 14px;
+  }
+  header {
+    background: var(--card); border-bottom: 1px solid var(--line);
+    padding: 14px 22px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { font-size: 18px; margin: 0; font-weight: 700; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  .spacer { flex: 1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+    border-radius: 999px; font-size: 12px; background: #eef2ff; color: var(--accent); font-weight: 600;
+  }
+  .pill.off { background: #fef2f2; color: var(--red); }
+  .pill.ok { background: #ecfdf5; color: var(--green); }
+  main { padding: 18px 22px 40px; max-width: 1560px; margin: 0 auto; }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 14px; }
+  .kpi {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .kpi .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .kpi .value { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+  .kpi .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .kpi.accent .value { color: var(--accent); }
+  .kpi.green .value { color: var(--green); }
+  .kpi.orange .value { color: var(--orange); }
+  .kpi.red .value { color: var(--red); }
+  .cols-2 { grid-template-columns: 1.55fr 1fr; }
+  .cols-3 { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 1080px) { .cols-2, .cols-3 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 16px; min-width: 0;
+  }
+  .card h2 { font-size: 14px; margin: 0 0 4px; font-weight: 700; }
+  .card .desc { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .chart { width: 100%; height: 270px; }
+  .chart.short { height: 210px; }
+  .alerts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+  .alert {
+    border-radius: 10px; padding: 10px 14px; font-size: 13px; border: 1px solid;
+    display: flex; gap: 10px; align-items: center;
+  }
+  .alert .lv { font-weight: 700; font-size: 12px; padding: 2px 8px; border-radius: 6px; }
+  .alert.P1 { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+  .alert.P1 .lv { background: #dc2626; color: #fff; }
+  .alert.P2 { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+  .alert.P2 .lv { background: #d97706; color: #fff; }
+  .alert.P3 { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+  .alert.P3 .lv { background: #2563eb; color: #fff; }
+  .alert.ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; }
+  tr.click { cursor: pointer; }
+  tr.click:hover { background: #f8fafc; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+  .muted { color: var(--muted); }
+  /* 演示工具台 */
+  .tools { grid-template-columns: 1fr 1fr; margin-top: 14px; }
+  @media (max-width: 1080px) { .tools { grid-template-columns: 1fr; } }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  input[type=text], select {
+    padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px;
+    outline: none; background: #fff; color: var(--text);
+  }
+  input[type=text]:focus { border-color: var(--accent); }
+  input.grow { flex: 1; min-width: 180px; }
+  button {
+    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
+    color: var(--text); cursor: pointer; font-size: 13px; transition: all .12s;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #1d4ed8; color: #fff; }
+  button.warn { background: #fff; color: var(--orange); border-color: #fcd34d; }
+  label.chk { font-size: 12.5px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+  pre {
+    background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; font-size: 12px;
+    overflow: auto; max-height: 220px; margin: 0; line-height: 1.55;
+  }
+  .spanrow { display: grid; grid-template-columns: 200px 1fr 80px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 12px; }
+  .barwrap { background: #eef2f7; border-radius: 6px; height: 16px; overflow: hidden; }
+  .bar { height: 100%; background: linear-gradient(90deg, #60a5fa, #2563eb); border-radius: 6px; }
+  .bar.err { background: linear-gradient(90deg, #f87171, #dc2626); }
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 10px 0 30px; }
+  code { background: #eef2f7; padding: 1px 5px; border-radius: 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>可观测看板</h1>
+  <span class="sub" id="hdrSub">CMDCReport Agent API · 自建埋点（Span 明细 + Redis 聚合 + Prometheus 文本）</span>
+  <span class="spacer"></span>
+  <span class="pill" id="pillObs">检查中…</span>
+  <span class="pill" id="pillDay">--</span>
+  <span class="pill" id="pillQueue">队列 0</span>
+  <span class="pill" id="pillPoll">每 5s 刷新</span>
+  <button onclick="refresh()">立即刷新</button>
+</header>
+
+<main>
+  <div class="alerts" id="alerts"></div>
+
+  <div class="grid kpis" id="kpis"></div>
+
+  <div class="grid cols-2" style="margin-bottom:14px">
+    <div class="card">
+      <h2>24 小时成本 / 调用曲线</h2>
+      <div class="desc">左轴：成本（元，每小时累加）；右轴：模型调用次数。今天还没到的时段显示为 0。</div>
+      <div id="chartHourly" class="chart"></div>
+    </div>
+    <div class="card">
+      <h2>延迟分位（毫秒）</h2>
+      <div class="desc" id="latDesc">HTTP 端到端 与 模型调用 的 P50 / P95 / P99（直方图桶插值）</div>
+      <div id="chartLatency" class="chart"></div>
+    </div>
+  </div>
+
+  <div class="grid cols-3" style="margin-bottom:14px">
+    <div class="card">
+      <h2>成本按功能拆分</h2>
+      <div class="desc">ask / task-plan / task-answer —— 哪段链路在烧钱</div>
+      <div id="chartFeature" class="chart short"></div>
+    </div>
+    <div class="card">
+      <h2>成本按模型拆分</h2>
+      <div class="desc">当前只允许 deepseek-flash；多模型时看占比</div>
+      <div id="chartModel" class="chart short"></div>
+    </div>
+    <div class="card">
+      <h2>模型延迟直方图</h2>
+      <div class="desc">桶边界按 LLM 量级设：10/25/50/100/200/400/800/1500/3000/6000/15000/30000 ms</div>
+      <div id="chartHist" class="chart short"></div>
+    </div>
+  </div>
+
+  <div class="grid cols-2" style="margin-bottom:14px">
+    <div class="card">
+      <h2>用户成本 Top 10</h2>
+      <div class="desc">按用户聚合成本（元）；排查单个用户异常刷量</div>
+      <div id="chartUser" class="chart"></div>
+    </div>
+    <div class="card">
+      <h2>单次成本 Top 10（点击看链路）</h2>
+      <div class="desc">ZSET 只保留最贵的 200 条；点一行抓该次请求的 trace 明细（Span 瀑布）</div>
+      <div style="max-height:270px; overflow:auto">
+        <table id="tblTop">
+          <thead><tr><th>时间</th><th>用户</th><th>功能</th><th>输入</th><th>输出</th><th>成本(μ元)</th><th>trace</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid tools">
+    <div class="card">
+      <h2>演示工具台 · 发请求制造数据</h2>
+      <div class="desc">token 走 <code>/v1/auth/token</code>（演示用，真实系统应先验账号密码）。发完请求 1~2 秒后看板自动刷新。</div>
+      <div class="row">
+        <input type="text" id="user" value="alice" style="width:110px" placeholder="用户">
+        <button class="primary" onclick="getToken()">获取 token</button>
+        <span class="mono muted" id="tokenState">未获取</span>
+      </div>
+      <div class="row">
+        <input type="text" id="q" class="grow" value="本周各单位的漏洞上报率是多少？">
+        <button class="primary" onclick="askOnce()">发送 /v1/ask</button>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="trim"> 裁剪历史（trim）</label>
+        <label class="chk"><input type="checkbox" id="concise"> 输出约束（concise ≤40 字）</label>
+        <label class="chk"><input type="checkbox" id="withHistory" checked> 附带 6 轮历史</label>
+      </div>
+      <div class="row">
+        <button onclick="sendFaq()">FAQ 短路（你好）</button>
+        <button onclick="sendAgain()">重复上一问（缓存命中）</button>
+        <button onclick="sendTask()">提交异步任务 /v1/tasks</button>
+        <button class="primary" onclick="runDemo()">一键演示（8 个请求）</button>
+      </div>
+      <div class="row">
+        <span class="muted">批量：</span>
+        <select id="batchN">
+          <option value="10">10 次</option><option value="20" selected>20 次</option><option value="50">50 次</option>
+        </select>
+        <button onclick="burst('model')">新问题（冷）</button>
+        <button onclick="burst('cache')">同一问题（热缓存）</button>
+        <button onclick="burst('faq')">FAQ 轮询（短路）</button>
+        <button class="warn" onclick="burst('trim')">裁剪消融（trim）</button>
+      </div>
+      <div id="askOut" class="mono muted" style="font-size:12px; line-height:1.7">等待操作…</div>
+    </div>
+
+    <div class="card">
+      <h2>链路明细（Span 瀑布）</h2>
+      <div class="desc">点上面「单次成本 Top」某一行，或发完请求后可手动粘贴 trace_id 查看；数据源 <code>/v1/traces/{trace_id}</code></div>
+      <div class="row">
+        <input type="text" id="traceId" class="grow mono" placeholder="粘贴 trace_id">
+        <button onclick="loadTrace(document.getElementById('traceId').value.trim())">查看</button>
+      </div>
+      <div id="traceView" class="muted" style="font-size:12px">暂无 trace</div>
+    </div>
+  </div>
+
+  <footer>
+    自建可观测：三支柱（链路 JSONL / Redis 指标 / Prometheus 文本）· 价格表为示例价（<span id="priceVer">--</span>），非 DeepSeek 报价 · 数据每 5 秒自动刷新
+  </footer>
+</main>
+
+<script>
+let TOKEN = null;
+let LAST_TRACE = null;
+const CHARTS = {};
+const COLORS = ["#2563eb", "#059669", "#d97706", "#7c3aed", "#dc2626", "#0891b2", "#be185d", "#4b5563"];
+
+function $(id) { return document.getElementById(id); }
+function fmtYuan(v) {
+  if (v === null || v === undefined) return "--";
+  if (v === 0) return "¥0";
+  if (v < 0.01) return "¥" + v.toFixed(6);
+  return "¥" + v.toFixed(4);
+}
+function fmtMicro(m) {
+  if (m === null || m === undefined) return "--";
+  if (m >= 1000000) return (m / 1000000).toFixed(2) + " 元";
+  return Math.round(m) + " μ元";
+}
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function chart(id) {
+  if (CHARTS[id]) return CHARTS[id];
+  CHARTS[id] = echarts.init($(id));
+  window.addEventListener("resize", () => CHARTS[id].resize());
+  return CHARTS[id];
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/v1/cost", { cache: "no-store" });
+    const d = await r.json();
+    render(d);
+  } catch (e) {
+    $("pillObs").className = "pill off";
+    $("pillObs").textContent = "接口不可用";
+  }
+}
+
+function render(d) {
+  const t = d.totals || {};
+  // 头部状态
+  $("pillObs").className = "pill " + (d.obs_enabled ? "ok" : "off");
+  $("pillObs").textContent = d.obs_enabled ? "埋点已开启" : "埋点未开启（OBS_ENABLED 未设）";
+  $("pillDay").textContent = "统计日 " + (d.day || "--");
+  $("pillQueue").textContent = "队列 " + ((d.queue && d.queue.size) || 0);
+  $("priceVer").textContent = d.price_version || "--";
+  $("hdrSub").textContent = `CMDCReport Agent API · 模型 ${d.model || "deepseek-flash"} · 生成于 ${d.generated_at || "--"}`;
+
+  // 告警
+  const alerts = d.alerts || [];
+  if (!alerts.length) {
+    $("alerts").innerHTML = `<div class="alert ok"><span class="lv" style="background:#059669;color:#fff">OK</span>
+      当前无告警：错误率、P95 延迟、日预算、缓存命中率均在阈值内。</div>`;
+  } else {
+    $("alerts").innerHTML = alerts.map(a =>
+      `<div class="alert ${esc(a.level)}"><span class="lv">${esc(a.level)}</span><b>${esc(a.title)}</b><span>${esc(a.detail)}</span></div>`
+    ).join("");
+  }
+
+  // KPI 卡
+  const kpis = [
+    { label: "今日成本", value: fmtYuan(t.yuan), hint: `${t.micro || 0} μ元 · 预算 ¥5`, cls: "accent" },
+    { label: "HTTP 请求数", value: t.requests || 0, hint: `今日活跃用户 ${t.active_users || 0}` },
+    { label: "模型调用次数", value: t.llm_calls || 0, hint: `输入 ${t.tokens_in || 0} / 输出 ${t.tokens_out || 0} tokens` },
+    { label: "平均单次成本", value: fmtMicro(t.avg_micro_per_request), hint: `每次模型调用 ${fmtMicro(t.avg_micro_per_llm_call)}` },
+    { label: "缓存命中率", value: t.hit_rate === null || t.hit_rate === undefined ? "--" : (t.hit_rate * 100).toFixed(1) + "%", hint: `命中 ${t.cache_hits || 0} / 未命中 ${t.cache_misses || 0}`, cls: "green" },
+    { label: "规则短路", value: t.shortcircuits || 0, hint: "0 token，未调用模型", cls: "green" },
+    { label: "模型错误 / 5xx", value: `${t.llm_errors || 0} / ${t.errors_5xx || 0}`, hint: `4xx ${t.errors_4xx || 0} · 限流 ${t.rate_limited || 0}`, cls: ((t.llm_errors || 0) + (t.errors_5xx || 0)) > 0 ? "red" : "" },
+    { label: "异步任务", value: `${t.tasks_done || 0}/${t.tasks_submitted || 0}`, hint: `失败 ${t.tasks_failed || 0} · 完成率 ${t.tasks_submitted ? Math.round(100 * (t.tasks_done || 0) / t.tasks_submitted) : 0}%` },
+    { label: "HTTP P95", value: d.latency && d.latency.http && d.latency.http.p95 !== null ? d.latency.http.p95 + " ms" : "--", hint: `P50 ${(d.latency && d.latency.http && d.latency.http.p50) ?? "--"} ms`, cls: (d.latency && d.latency.http && d.latency.http.p95 > 3000) ? "orange" : "" },
+  ];
+  $("kpis").innerHTML = kpis.map(k =>
+    `<div class="kpi ${k.cls || ""}"><div class="label">${esc(k.label)}</div>
+     <div class="value">${esc(k.value)}</div><div class="hint">${esc(k.hint)}</div></div>`
+  ).join("");
+
+  // 24h 曲线
+  const h = d.hourly || { hours: [], cost_yuan: [], calls: [], tokens: [] };
+  chart("chartHourly").setOption({
+    tooltip: { trigger: "axis" },
+    legend: { data: ["成本(元)", "模型调用次数"], top: 0, textStyle: { fontSize: 11 } },
+    grid: { left: 58, right: 46, top: 34, bottom: 26 },
+    xAxis: { type: "category", data: h.hours, axisLabel: { fontSize: 10, interval: 2 } },
+    yAxis: [
+      { type: "value", name: "元", axisLabel: { fontSize: 10 }, splitLine: { lineStyle: { color: "#eef2f7" } } },
+      { type: "value", name: "次", axisLabel: { fontSize: 10 }, splitLine: { show: false } }
+    ],
+    series: [
+      { name: "成本(元)", type: "line", smooth: true, showSymbol: false, data: h.cost_yuan,
+        lineStyle: { color: COLORS[0], width: 2 }, areaStyle: { color: "rgba(37,99,235,0.12)" } },
+      { name: "模型调用次数", type: "bar", yAxisIndex: 1, data: h.calls, barWidth: "45%",
+        itemStyle: { color: "rgba(5,150,105,0.55)", borderRadius: [3, 3, 0, 0] } }
+    ]
+  });
+
+  // 延迟分位
+  const hl = d.latency && d.latency.http || {}, ll = d.latency && d.latency.llm || {};
+  const pv = x => (x === null || x === undefined) ? 0 : x;
+  chart("chartLatency").setOption({
+    tooltip: { trigger: "axis" },
+    legend: { data: ["HTTP 端到端", "模型调用"], top: 0, textStyle: { fontSize: 11 } },
+    grid: { left: 52, right: 20, top: 34, bottom: 26 },
+    xAxis: { type: "category", data: ["P50", "P95", "P99", "平均"], axisLabel: { fontSize: 11 } },
+    yAxis: { type: "value", name: "ms", axisLabel: { fontSize: 10 }, splitLine: { lineStyle: { color: "#eef2f7" } } },
+    series: [
+      { name: "HTTP 端到端", type: "bar", barWidth: "26%", data: [pv(hl.p50), pv(hl.p95), pv(hl.p99), pv(hl.avg_ms)],
+        itemStyle: { color: COLORS[0], borderRadius: [4, 4, 0, 0] },
+        label: { show: true, position: "top", fontSize: 10, formatter: p => p.value || "" } },
+      { name: "模型调用", type: "bar", barWidth: "26%", data: [pv(ll.p50), pv(ll.p95), pv(ll.p99), pv(ll.avg_ms)],
+        itemStyle: { color: COLORS[1], borderRadius: [4, 4, 0, 0] },
+        label: { show: true, position: "top", fontSize: 10, formatter: p => p.value || "" } }
+    ]
+  });
+  $("latDesc").textContent = `HTTP n=${hl.count || 0} · 模型 n=${ll.count || 0}；直方图桶边界 10~30000 ms，分位数由桶累积做线性插值`;
+
+  // 按功能 / 按模型（环形图，按成本）
+  function pie(id, rows, unit) {
+    const data = (rows || []).map(r => ({ name: r.key, value: r.micro }));
+    chart(id).setOption({
+      tooltip: {
+        trigger: "item",
+        formatter: p => {
+          const r = (rows || [])[p.dataIndex];
+          const tot = data.reduce((s, x) => s + x.value, 0) || 1;
+          return `<b>${esc(p.name)}</b><br/>${fmtYuan(r.yuan)} · ${r.calls} 次<br/>占比 ${(p.value / tot * 100).toFixed(1)}%<br/>输入 ${r.in} / 输出 ${r.out} tokens`;
+        }
+      },
+      legend: { bottom: 0, textStyle: { fontSize: 11 } },
+      series: [{
+        type: "pie", radius: ["45%", "68%"], center: ["50%", "44%"],
+        avoidLabelOverlap: true,
+        label: { formatter: p => p.name + " " + fmtYuan((rows || [])[p.dataIndex] ? rows[p.dataIndex].yuan : 0), fontSize: 11 },
+        data: data,
+        itemStyle: { borderColor: "#fff", borderWidth: 2 },
+        color: COLORS
+      }]
+    });
+    if (!data.length) {
+      chart(id).setOption({ title: { text: "暂无数据（发几条请求 /v1/ask）", left: "center", top: "middle", textStyle: { fontSize: 12, color: "#9ca3af", fontWeight: "normal" } } });
+    } else {
+      chart(id).setOption({ title: { show: false } });
+    }
+  }
+  pie("chartFeature", d.by_feature);
+  pie("chartModel", d.by_model);
+
+  // 模型延迟直方图（把累积桶还原成每桶数量）
+  const llb = ll.buckets || {};
+  const les = Object.keys(llb).filter(k => k !== "+Inf").map(Number).sort((a, b) => a - b);
+  const labels = [], counts = [];
+  let prev = 0;
+  for (const le of les) {
+    const cum = llb[String(le)] || llb[le] || 0;
+    labels.push("≤" + le);
+    counts.push(Math.max(0, cum - prev));
+    prev = cum;
+  }
+  if (llb["+Inf"]) {
+    labels.push(">30000");
+    counts.push(Math.max(0, (llb["+Inf"] || 0) - prev));
+  }
+  chart("chartHist").setOption({
+    tooltip: { trigger: "axis" },
+    grid: { left: 44, right: 14, top: 20, bottom: 40 },
+    xAxis: { type: "category", data: labels, axisLabel: { fontSize: 10, rotate: 40 } },
+    yAxis: { type: "value", axisLabel: { fontSize: 10 }, splitLine: { lineStyle: { color: "#eef2f7" } } },
+    series: [{ type: "bar", data: counts, barWidth: "70%", itemStyle: { color: COLORS[3], borderRadius: [3, 3, 0, 0] } }]
+  });
+
+  // 用户 Top10 横向柱
+  const bu = (d.by_user || []).slice().reverse();
+  chart("chartUser").setOption({
+    tooltip: {
+      trigger: "axis", axisPointer: { type: "shadow" },
+      formatter: ps => {
+        const p = ps[0];
+        const r = bu[p.dataIndex];
+        return `<b>${esc(r.key)}</b><br/>成本 ${fmtYuan(r.yuan)}（${r.micro} μ元）<br/>调用 ${r.calls} 次 · 入 ${r.in} / 出 ${r.out} tokens`;
+      }
+    },
+    grid: { left: 92, right: 60, top: 12, bottom: 22 },
+    xAxis: { type: "value", axisLabel: { fontSize: 10 }, splitLine: { lineStyle: { color: "#eef2f7" } } },
+    yAxis: { type: "category", data: bu.map(r => r.key), axisLabel: { fontSize: 11 } },
+    series: [{
+      type: "bar", data: bu.map(r => r.micro), barWidth: "55%",
+      itemStyle: { color: COLORS[0], borderRadius: [0, 4, 4, 0] },
+      label: { show: true, position: "right", fontSize: 10, formatter: p => fmtMicro(p.value) }
+    }]
+  });
+  if (!bu.length) {
+    chart("chartUser").setOption({ title: { text: "暂无数据", left: "center", top: "middle", textStyle: { fontSize: 12, color: "#9ca3af", fontWeight: "normal" } } });
+  } else {
+    chart("chartUser").setOption({ title: { show: false } });
+  }
+
+  // Top 请求表
+  const tb = $("tblTop").querySelector("tbody");
+  const tops = d.top_requests || [];
+  if (!tops.length) {
+    tb.innerHTML = `<tr><td colspan="7" class="muted" style="padding:18px">暂无请求（点下面「演示工具台」发几条）</td></tr>`;
+  } else {
+    tb.innerHTML = tops.map(ev => {
+      const ts = ev.ts ? new Date(ev.ts * 1000).toLocaleTimeString("zh-CN", { hour12: false }) : "--";
+      const tid = ev.trace_id || "";
+      return `<tr class="${tid ? "click" : ""}" ${tid ? `onclick="showTrace('${esc(tid)}')"` : ""}>
+        <td class="mono">${esc(ts)}</td><td>${esc(ev.user)}</td><td>${esc(ev.feature)}</td>
+        <td>${ev.in}</td><td>${ev.out}</td><td><b>${ev.micro}</b></td>
+        <td class="mono muted">${tid ? tid.slice(0, 8) : "-"}</td></tr>`;
+    }).join("");
+  }
+}
+
+// ---------------- 演示工具台 ----------------
+async function getToken() {
+  const user = $("user").value.trim() || "alice";
+  const r = await fetch("/v1/auth/token", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user, ttl_seconds: 3600 })
+  });
+  const d = await r.json();
+  TOKEN = d.token;
+  $("tokenState").textContent = `已获取：${user}（${TOKEN.slice(0, 18)}…）`;
+  return TOKEN;
+}
+function headers() {
+  const h = { "Content-Type": "application/json" };
+  if (TOKEN) h["Authorization"] = "Bearer " + TOKEN;
+  return h;
+}
+async function ensureToken() { if (!TOKEN) await getToken(); }
+
+function logAsk(tag, d) {
+  $("askOut").innerHTML = `<div><b>[${esc(tag)}]</b> source=${esc(d.source)} · tokens=${d.tokens}（入 ${d.in_tokens ?? "-"} / 出 ${d.out_tokens ?? "-"}）· ${d.ms} ms` +
+    ` · trace=${esc(d.trace_id || "-")}<br/><span class="muted">${esc((d.answer || "").slice(0, 110))}</span></div>`;
+  LAST_TRACE = d.trace_id || LAST_TRACE;
+  if (d.trace_id) $("traceId").value = d.trace_id;
+}
+async function askBody(question, extra, tag) {
+  await ensureToken();
+  const t0 = performance.now();
+  const r = await fetch("/v1/ask", { method: "POST", headers: headers(), body: JSON.stringify(Object.assign({ question }, extra || {})) });
+  const d = await r.json();
+  if (!r.ok) { $("askOut").innerHTML = `<b>[${esc(tag)}]</b> 失败 ${r.status}：${esc(JSON.stringify(d).slice(0, 200))}`; return d; }
+  logAsk(tag || d.source, d);
+  return d;
+}
+function hist6() {
+  return ["第一轮：上周上报率 92%", "第二轮：本周一 18 个单位都已提交", "第三轮：集团平均 88.4%", "第四轮：最低的是运维中心 71%",
+    "第五轮：缺报单位 2 家", "第六轮：口径按「应报未报」统计，截止周五 18 点"];
+}
+async function askOnce() {
+  const extra = { request_id: "ui-" + Date.now().toString(36) };
+  if ($("withHistory").checked) { extra.history = hist6(); extra.trim = $("trim").checked; }
+  extra.concise = $("concise").checked;
+  await askBody($("q").value, extra);
+  scheduleRefresh();
+}
+async function sendFaq() { await askBody("你好", { request_id: "ui-faq-" + Date.now().toString(36) }); scheduleRefresh(); }
+async function sendAgain() { await askBody($("q").value, { request_id: "ui-again-" + Date.now().toString(36) }); scheduleRefresh(); }
+
+async function sendTask() {
+  await ensureToken();
+  const r = await fetch("/v1/tasks", { method: "POST", headers: headers(), body: JSON.stringify({ question: $("q").value, request_id: "ui-t-" + Date.now().toString(36) }) });
+  const d = await r.json();
+  $("askOut").innerHTML = `<b>[task]</b> ${r.status} · task_id=${esc(d.task_id)} · trace=${esc(d.trace_id || "-")}，轮询中…`;
+  if (d.trace_id) { LAST_TRACE = d.trace_id; $("traceId").value = d.trace_id; }
+  for (let i = 0; i < 60; i++) {
+    await new Promise(res => setTimeout(res, 500));
+    const g = await (await fetch(`/v1/tasks/${d.task_id}`, { headers: headers() })).json();
+    if (g.status === "done" || g.status === "failed") {
+      $("askOut").innerHTML = `<b>[task]</b> status=${esc(g.status)} · tokens=${esc(g.tokens)} · trace=${esc(g.trace_id || "-")}<br/>
+        <span class="muted">${esc((g.answer || g.error || "").slice(0, 120))}</span>`;
+      if (g.trace_id) { $("traceId").value = g.trace_id; loadTrace(g.trace_id); }
+      scheduleRefresh();
+      return;
+    }
+  }
+  $("askOut").innerHTML = `<b>[task]</b> 30 秒内未完成，稍后手动刷新看结果`;
+}
+
+async function runDemo() {
+  $("askOut").innerHTML = "一键演示中：FAQ×2 → 3 个新问题 → 重复 2 次（命中缓存）→ 异步任务×1 …";
+  await ensureToken();
+  await askBody("你好", { request_id: "demo-faq1-" + Date.now() });
+  await askBody("怎么上报", { request_id: "demo-faq2-" + Date.now() });
+  const qs = ["本周各单位的漏洞上报率是多少？", "解释一下「应报未报」的统计口径", "生成本周简报，列出缺报单位"];
+  for (let i = 0; i < qs.length; i++) {
+    const extra = { request_id: "demo-new-" + i + "-" + Date.now(), history: hist6(), trim: $("trim").checked, concise: $("concise").checked };
+    await askBody(qs[i], extra, "新问题 " + (i + 1));
+    await new Promise(res => setTimeout(res, 120));
+  }
+  for (let i = 0; i < 2; i++) {
+    await askBody(qs[0], { request_id: "demo-hit-" + i + "-" + Date.now() });
+  }
+  await sendTask();
+}
+
+async function burst(kind) {
+  await ensureToken();
+  const n = parseInt($("batchN").value, 10);
+  let ok = 0, limited = 0, src = {};
+  const stamp = Date.now();
+  for (let i = 0; i < n; i++) {
+    let body;
+    if (kind === "faq") body = { question: i % 2 ? "你好" : "怎么上报", request_id: `b-${stamp}-${i}` };
+    else if (kind === "cache") body = { question: "本周各单位的漏洞上报率是多少？", request_id: `b-${stamp}-${i}` };
+    else if (kind === "trim") body = { question: "本周各单位的漏洞上报率是多少？", history: hist6(), trim: true, request_id: `b-${stamp}-${i}` };
+    else body = { question: `本周各单位的漏洞上报率是多少？（批量 #${i}）`, request_id: `b-${stamp}-${i}` };
+    let r = await fetch("/v1/ask", { method: "POST", headers: headers(), body: JSON.stringify(body) });
+    if (r.status === 429) {  // 限流：按 Retry-After 等一下再重试一次（每用户 20 次 / 10 秒）
+      limited++;
+      const w = Math.min(12, parseFloat(r.headers.get("Retry-After") || "2"));
+      await new Promise(res => setTimeout(res, w * 1000));
+      r = await fetch("/v1/ask", { method: "POST", headers: headers(), body: JSON.stringify(body) });
+    }
+    if (r.ok) { ok++; const d = await r.json(); src[d.source] = (src[d.source] || 0) + 1; }
+  }
+  $("askOut").innerHTML = `<b>[批量 ${kind} × ${n}]</b> 成功 ${ok}（其中 ${limited} 次被限流后重试），来源分布 ${esc(JSON.stringify(src))}`;
+  scheduleRefresh();
+}
+
+let refreshTimer = null;
+function scheduleRefresh() {
+  if (refreshTimer) clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(refresh, 900);
+}
+
+// ---------------- trace 瀑布 ----------------
+async function showTrace(tid) {
+  $("traceId").value = tid;
+  await loadTrace(tid);
+  document.getElementById("traceView").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+async function loadTrace(tid) {
+  if (!tid) return;
+  const r = await fetch(`/v1/traces/${encodeURIComponent(tid)}`);
+  if (!r.ok) { $("traceView").innerHTML = `<span class="muted">trace ${esc(tid)} 不存在或已过期（JSONL 文件里没有）</span>`; return; }
+  const d = await r.json();
+  const spans = d.spans || [];
+  if (!spans.length) { $("traceView").innerHTML = `<span class="muted">JSONL 里没有 ${esc(tid)} 的 span（可能服务重启换了数据目录）</span>`; return; }
+  const max = Math.max(...spans.map(s => s.duration_ms || 0), 1);
+  const sum = d.summary || {};
+  const rows = spans.map(s => {
+    const pct = Math.max(2, Math.round((s.duration_ms || 0) / max * 100));
+    const attrs = Object.entries(s)
+      .filter(([k]) => !["ts", "trace_id", "span_id", "parent_id", "name", "status", "duration_ms", "error"].includes(k))
+      .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ");
+    return `<div class="spanrow">
+        <div><b>${esc(s.name)}</b> ${s.status === "error" ? '<span style="color:#dc2626">✗</span>' : ""}<br/>
+          <span class="muted mono">${esc(s.parent_id || "root →")} → ${esc(s.span_id)}</span></div>
+        <div><div class="barwrap"><div class="bar ${s.status === "error" ? "err" : ""}" style="width:${pct}%"></div></div>
+          <div class="muted" style="margin-top:3px; word-break:break-all">${esc(attrs)}</div></div>
+        <div class="mono" style="text-align:right">${Math.round((s.duration_ms || 0) * 10) / 10} ms</div>
+      </div>`;
+  }).join("");
+  $("traceView").innerHTML = `
+    <div class="row" style="margin-bottom:8px">
+      <span class="mono">trace_id = <b>${esc(tid)}</b></span>
+      <span class="muted">${spans.length} 个 span</span>
+      ${sum.micro ? `<span class="pill">成本 ${sum.micro} μ元</span>` : ""}
+      ${sum.tokens_in ? `<span class="pill">入 ${sum.tokens_in} / 出 ${sum.tokens_out}</span>` : ""}
+      ${sum.route ? `<span class="pill">${esc(sum.route)} ${esc(sum.status || "")}</span>` : ""}
+    </div>${rows}`;
+}
+
+refresh();
+setInterval(refresh, 5000);
+// 深链：/ui?trace=<trace_id> 直接打开某条链路瀑布
+(function () {
+  const t = new URLSearchParams(location.search).get("trace");
+  if (t) { $("traceId").value = t; loadTrace(t); }
+})();
+</script>
+</body>
+</html>

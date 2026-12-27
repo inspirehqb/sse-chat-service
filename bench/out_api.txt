@@ -1,0 +1,109 @@
+==============================================================================
+Agent API 实测（FastAPI + redis.asyncio/fakeredis + asyncio.Queue + JWT）
+环境：Python 3.12.10 / fastapi 0.168.3 / uvicorn 0.58.0 / httpx 0.29.0 / redis-py 8.2.1 / fakeredis 2.42.0
+Redis：mini_redis.py（自写的最小 RESP 服务端，真 TCP + 真 redis-py；本机无 Docker/WSL 起不了真 Redis）；fakeredis 作为无服务端时的备用实现
+模型：压测段用 sim（固定 200 ms，可复现）；第 7 段走真实 deepseek-flash
+==============================================================================
+
+==============================================================================
+【1】JWT 鉴权：签发 → 有效 → 401 各种情况
+==============================================================================
+health: model=deepseek-flash llm_mode=sim redis=redis(REDIS_URL)
+签发 alice 的 token: 段数=3 sub=alice iat=1798286313 exp=1798286913 (HS256, 有效 600s)
+带合法 token → 200 user=alice source=model answer[:24]=[sim] 公开答案：CVE-2024-1001
+不带 Authorization → 401 detail=缺少 Bearer token
+乱写的 token       → 401 detail=token 无效或签名不匹配
+篡改签名           → 401 detail=token 无效或签名不匹配
+过期 token(ttl=-30) → 401 detail=token 已过期
+
+==============================================================================
+【2】请求 ID + 幂等：同 (user, request_id) 只执行一次
+==============================================================================
+同一 request_id=req-fixed-1 连发 5 次：
+  第1次: 200 source=model replayed=False X-Request-ID=d8d50ac0281c 224.4ms
+  第2次: 200 source=model replayed=True  X-Request-ID=24913a6fc720 8.6ms
+  第3次: 200 source=model replayed=True  X-Request-ID=f25cc4733033 9.5ms
+  第4次: 200 source=model replayed=True  X-Request-ID=d18beb84b274 8.3ms
+  第5次: 200 source=model replayed=True  X-Request-ID=774ca06eb2bf 8.6ms
+  统计：llm_calls 0→1（+1）, idem_replays +4, cache_hits +0
+换 request_id=req-other-2 → 200 source=cache replayed=False （llm_calls 仍 1，命中缓存）
+客户端自带 X-Request-ID=client-abc-123 → 响应头回显 client-abc-123，request_id=client-abc-123
+客户端不传 → 服务端自动生成 X-Request-ID=97ac1b27c3c3（12 位），request_id=97ac1b27c3c3
+不同用户同 request_id：bob 发 req-fixed-1 → 200 user=bob replayed=False（幂等键带 user，不串）
+
+==============================================================================
+【3】Redis 缓存：公共题共享 / 个人题按用户隔离 / TTL
+==============================================================================
+公共题 alice / bob 交替共 10 次（每次不同 request_id）：
+  alice: 200 source=model scope=public  tokens=160  254.2ms
+  bob: 200 source=cache scope=public  tokens=0    34.1ms
+  alice: 200 source=cache scope=public  tokens=0    5.6ms
+  bob: 200 source=cache scope=public  tokens=0    5.2ms
+  共 10 次：source=model 1 次、source=cache 9 次 → llm_calls=1，命中率 9/10 = 90%，10 个答案完全一致=True
+  缓存键 api:cache:public:deepseek-flash:899d9a2d5453c8e9（作用域 public）TTL=299s（默认 300s）
+个人题：alice / bob 问同一句「我的账号为什么被锁了？」
+  alice: source=model scope=user:alice answer[:28]=[sim] 仅 alice 可见的个人结果：我的账号为什
+  bob  : source=model scope=user:bob answer[:28]=[sim] 仅 bob 可见的个人结果：我的账号为什么被
+  串数据检查：bob 的答案含 alice=False、含 bob=True；两次都是 source=model（说明个人题不复用别人的缓存）
+  alice 再问一次 → source=cache scope=user:alice（自己的缓存可命中）
+  总账：llm_calls=3（公共 1 + alice 个人 1 + bob 个人 1），cache_hits=10，cache_misses=3
+
+==============================================================================
+【4】限流：按用户固定窗口（演示 5 次 / 60 秒），超限 429 + Retry-After
+==============================================================================
+  alice 第1次: 200 remaining=4
+  alice 第2次: 200 remaining=3
+  alice 第3次: 200 remaining=2
+  alice 第4次: 200 remaining=1
+  alice 第5次: 200 remaining=0
+  alice 第6次: 429 remaining=0 Retry-After=13 detail=限流：每 60 秒最多 5 次，请 13 秒后重试
+  alice 第7次: 429 remaining=0 Retry-After=13 detail=限流：每 60 秒最多 5 次，请 13 秒后重试
+  alice 第8次: 429 remaining=0 Retry-After=13 detail=限流：每 60 秒最多 5 次，请 13 秒后重试
+  同一刻 bob 第 1 次: 200 remaining=4（限流按用户隔离）
+  统计：alice 8 次 → 200×5 / 429×3；rate_limited=3
+
+==============================================================================
+【5】长任务队列：asyncio.Queue + worker 池（提交即返回，后台多步执行）
+==============================================================================
+workers=3，提交 12 个任务：POST /v1/tasks 平均 8.2 ms 就返回 202（不等执行）
+  首个响应：{"task_id": "t-6edeabd226", "status": "queued", "replayed": false, "request_id": "task-3-0", "queue_size": 0, "poll": "/v1/tasks/t-6edeabd226"}
+  全部完成总耗时 2.406 s（单任务 0.6s = 模型 0.2 + 工具 0.2 + 模型 0.2；12 个任务 ÷ 3 workers = 4 批 ≈ 2.4s）
+  单任务从提交到 done：平均 1.496 s，最慢 2.37 s；llm_calls=24（12 任务 × 2 次模型），模型并发峰值=3
+workers=12（同一批 12 个任务）：总耗时 0.892 s，单任务平均 0.698 s，模型并发峰值=10（排队长短是给下游减压的旋钮）
+队列满测试（workers=1, queue_max=2, 连提 6 个）：状态码 [202, 202, 202, 503, 503, 503] → 接收 3、拒收 503×3，task_rejected_queue_full=3
+同 request_id 提交两次：第 1 次 202 t-9636c98251；第 2 次 202 t-9636c98251 replayed=True（同一 task_id，不重复建）
+bob 查 alice 的 task_id → 404 detail=任务不存在或已过期（按用户隔离）
+
+==============================================================================
+【6】压测：100 并发 · 200 请求（模拟模型固定延迟 200 ms；非流式 → 延迟是整答延迟）
+==============================================================================
+  A 热缓存（同一题 200 次，预热 1 次不计入）
+    请求数=200 并发=100 总耗时=2.24s 吞吐≈89 req/s
+    P50=573.7ms P95=1605.3ms P99=1930.6ms 平均=710.7ms
+    状态码：200×200 / 429×0 / 其他×0 → 错误率 0.0%；source=cache 200 次；命中率(统计) 200/201=100%；模型调用 1 次，模型并发峰值 1
+  B 冷缓存（200 个不同问题，模型并发上限 10）
+    请求数=200 并发=100 总耗时=4.44s 吞吐≈45 req/s
+    P50=2055.4ms P95=2289.8ms P99=2472.8ms 平均=1693.4ms
+    状态码：200×200 / 429×0 / 其他×0 → 错误率 0.0%；source=cache 0 次；命中率(统计) 0/200=0%；模型调用 200 次，模型并发峰值 10
+  C 冷缓存（同 B，但关掉模型并发上限：延迟降、下游瞬时压力升）
+    请求数=200 并发=100 总耗时=1.30s 吞吐≈154 req/s
+    P50=482.7ms P95=821.8ms P99=874.4ms 平均=542.2ms
+    状态码：200×200 / 429×0 / 其他×0 → 错误率 0.0%；source=cache 0 次；命中率(统计) 0/200=0%；模型调用 200 次，模型并发峰值 85
+
+==============================================================================
+【7】真实 deepseek-flash 端到端（sim 段压测用模拟模型；这 5 次真实调用验证代码路径）
+==============================================================================
+  问（冷）: 200 source=model model=deepseek-flash tokens=153 3403ms
+    answer[:90]=CVSS v3.x 中「高危（High）」通常对应 7.0–8.9 分（Critical 为 9.0–10.0，Medium 为 4.0–6.9）。
+  问（热）: 200 source=cache cache_hit=True tokens=0 9ms 答案一致=True
+  个人题 alice: source=model scope=user:alice tokens=188 1076ms answer[:60]=我未检索到账号锁定的处置流程文档，无法确认第一步，请提供该流程或锁定提示信息。
+  个人题 bob  : source=model scope=user:bob tokens=212 1047ms
+  alice 再问: source=cache scope=user:alice（个人题自己的缓存命中）
+  长任务: 202 task_id=t-d09f926f05 status=done 耗时 5.0s tokens=1088 steps=3
+    answer[:90]=统计高危漏洞数量 + 平均 CVSS 评分，标准流程 5 步：
+
+**1. 定口径（先锁死规则）**
+- 高危判定：`severity = '高'` 或 `cvss_score >
+  本段统计：llm_calls=5 cache_hits=2 cache_misses=3 task_done=1
+
+完成：总耗时 69.6s

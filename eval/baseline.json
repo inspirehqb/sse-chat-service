@@ -1,0 +1,107 @@
+{
+  "version": "2026-12-27",
+  "model": "deepseek-flash",
+  "price_version": "demo-2026-12",
+  "note": "recorded = 历史实测留档（流式对话服务 / Agent API 压测 / Agent API 成本，不由本脚本实时重跑，只做趋势参照）；thresholds = 本次 live 门禁（打 Agent API 真实服务）的判定规则；last_accepted = 上一次通过的门禁结果，用于棘轮比较。",
+  "recorded": {
+    "chat_stream": {
+      "date": "2026-12-19",
+      "concurrency": 100,
+      "success": 99,
+      "ttft_p50_ms": 1681,
+      "ttft_p95_ms": 2029,
+      "avg_output_tokens": 62
+    },
+    "api_load": {
+      "date": "2026-12-26",
+      "mode": "sim（模拟模型，固定延迟 200 ms），100 并发 × 200 请求",
+      "hot_cache": {
+        "p50_ms": 573.7,
+        "p95_ms": 1605.3,
+        "errors": 0,
+        "model_calls": 1
+      },
+      "cold_cache_peak10": {
+        "p50_ms": 2055.4,
+        "p95_ms": 2289.8,
+        "errors": 0,
+        "model_calls": 200
+      },
+      "cold_cache_no_cap": {
+        "p50_ms": 482.7,
+        "p95_ms": 821.8,
+        "model_peak": 85
+      }
+    },
+    "api_cost": {
+      "date": "2026-12-27",
+      "real_model": true,
+      "requests": 119,
+      "llm_calls": 53,
+      "tokens_in": 5535,
+      "tokens_out": 20213,
+      "micro": 43197,
+      "yuan": 0.043197,
+      "avg_micro_per_request": 363.0,
+      "avg_micro_per_llm_call": 815.0,
+      "http_p50_ms": 43.4,
+      "http_p95_ms": 4143.7,
+      "llm_p50_ms": 2031.2,
+      "llm_p95_ms": 5505.0,
+      "cache_hit_rate_mixed_workload": 0.2439,
+      "faq_shortcircuit_tokens": 0,
+      "note": "API 全流程实测（缓存 / 短路 / 裁剪 / 约束 / 任务）混合负载的汇总，不是纯评测集口径；eval_gate 的 live 阈值按此上浮取值。"
+    }
+  },
+  "thresholds": {
+    "pass_rate": {
+      "min": 0.95,
+      "desc": "规则判定通过率（20 条最小集至少 19 条通过）"
+    },
+    "faq_zero_token": {
+      "max": 0,
+      "desc": "FAQ（Frequently Asked Questions，常见问题）短路用例的 tokens 必须为 0"
+    },
+    "hot_cache_p95_ms": {
+      "max": 500,
+      "desc": "固定回放集第二次请求（应命中缓存）的 P95（第 95 百分位延迟）"
+    },
+    "overall_p95_ms": {
+      "max": 6000,
+      "desc": "全部请求的 P95（含真实模型冷问；实测 HTTP P95 4143.7 ms）"
+    },
+    "cache_hit_rate": {
+      "min": 0.8,
+      "desc": "固定回放集上的缓存命中率（缓存键写错会让命中率掉到 0）"
+    },
+    "trace_completeness": {
+      "min": 1.0,
+      "desc": "链路完整性：每次主请求必须能取到 http.request Span（链路片段），模型回答还要有 gen_ai.chat Span"
+    },
+    "avg_micro_per_request": {
+      "max": 2500,
+      "desc": "单次 HTTP 请求平均成本（μ元整数），混合负载实测 363，真实模型冷问单独 ~444"
+    },
+    "avg_micro_per_llm_call": {
+      "max": 2500,
+      "desc": "单次模型调用平均成本（μ元），实测 815"
+    },
+    "llm_error_rate": {
+      "max": 0.0,
+      "desc": "模型调用错误率"
+    }
+  },
+  "last_accepted": {
+    "date": "2026-12-27",
+    "set": "minimal",
+    "metrics": {
+      "pass_rate": 1.0,
+      "hot_cache_p95_ms": 4.3,
+      "overall_p95_ms": 2851.1,
+      "cache_hit_rate": 1.0,
+      "trace_completeness": 1.0,
+      "avg_micro_per_request": 299.7,
+      "avg_micro_per_llm_call": 599.4
+    }
+  }
+}

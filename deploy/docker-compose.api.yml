@@ -1,0 +1,43 @@
+# Agent API 一键启动：docker compose -f deploy/docker-compose.api.yml up -d --build
+# 服务名即内网域名：api 里 REDIS_URL 用 redis://redis:6379/0
+name: agent-api
+
+services:
+  redis:
+    image: redis:7.2-alpine
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "no"]
+    volumes:
+      - redis-data:/data          # 30 天累计账与响应缓存都在这里，down 不加 -v 不丢
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 3s
+    restart: unless-stopped
+    # 注意：6379 不映射到宿主机，只有同一 compose 网络里的 api 能连
+
+  api:
+    build:
+      context: ../services/api
+    image: agent-api:20261227
+    env_file:
+      - ../services/api/.env      # 密钥/模型参数从文件注入（不进镜像）
+    environment:
+      # 覆盖 .env 里的 REDIS_URL：容器里的 127.0.0.1 是它自己，服务名才是 redis
+      REDIS_URL: redis://redis:6379/0
+      OBS_ENABLED: "1"
+      OBS_DATA_DIR: /app/data
+      OBS_UI_DIR: /app/ui
+    ports:
+      - "${API_BIND:-0.0.0.0}:8123:8123"
+    volumes:
+      - api-data:/app/data         # Span（链路追踪明细）JSONL 持久化
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  api-data:

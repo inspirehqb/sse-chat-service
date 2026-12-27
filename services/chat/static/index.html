@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>sse-chat-service · 流式对话（降级 / 版本化 Prompt）</title>
+<style>
+  :root { --bg:#0f1216; --panel:#171c23; --line:#2a323d; --text:#e6e9ee; --dim:#8b96a6; --acc:#5aa9ff; --warn:#ffb454; --ok:#5fd18b; --err:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font: 14px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 18px 16px 32px; display:flex; flex-direction:column; min-height:100vh; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 10px; }
+  h1 small { color: var(--dim); font-weight: 400; margin-left: 8px; }
+  #health { font-size: 12px; color: var(--dim); margin-bottom: 12px; word-break: break-all; }
+  #log { flex:1; overflow:auto; background: var(--panel); border:1px solid var(--line); border-radius:10px; padding: 14px; }
+  .msg { margin-bottom: 16px; }
+  .msg.user .bubble { background:#1e2a3a; border:1px solid #2b3f58; }
+  .msg.bot .bubble { background:#14181e; border:1px solid var(--line); }
+  .bubble { white-space: pre-wrap; word-break: break-word; padding: 10px 12px; border-radius: 10px; }
+  .meta { font-size: 12px; color: var(--dim); margin: 4px 2px 0; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .chip { padding: 1px 7px; border-radius: 999px; border:1px solid var(--line); }
+  .chip.ok { color: var(--ok); border-color: #2a4d3a; }
+  .chip.degraded { color: var(--warn); border-color: #574320; }
+  .chip.err { color: var(--err); border-color: #5a2a2a; }
+  form { display:flex; gap:8px; margin-top: 12px; }
+  textarea { flex:1; resize: vertical; min-height: 46px; max-height: 160px; background: var(--panel); color: var(--text); border:1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; }
+  button { background: var(--acc); color:#06111f; border:none; border-radius:10px; padding: 0 18px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .cursor::after { content:"▍"; color: var(--acc); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .cursor::after { animation:none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>sse-chat-service · 流式对话<small>SSE · 多模型降级 · Prompt 版本化 · 上下文滑窗</small></h1>
+  <div id="health">加载服务状态…</div>
+  <div id="log"></div>
+  <form id="form">
+    <textarea id="q" placeholder="输入问题，Enter 发送，Shift+Enter 换行"></textarea>
+    <button id="send" type="submit">发送</button>
+  </form>
+</div>
+<script>
+const log = document.getElementById("log");
+const form = document.getElementById("form");
+const qEl = document.getElementById("q");
+const sendBtn = document.getElementById("send");
+const healthEl = document.getElementById("health");
+let history = [];        // [{role, content}]，只存成功完成的轮次
+
+fetch("/health").then(r => r.json()).then(h => {
+  healthEl.textContent = "prompt " + h.prompt.id + "@" + h.prompt.latest
+    + " ｜ 通道: " + h.providers.map(p => p.name + "(" + p.model + ", broke=" + p.broke + ")").join(" → ")
+    + " ｜ 熔断: 失败计数 " + JSON.stringify(h.breaker.fails);
+}).catch(() => { healthEl.textContent = "健康检查失败"; });
+
+function addMsg(role, text) {
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = text;
+  div.appendChild(bubble);
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+  return { div, bubble };
+}
+
+function setMeta(div, payload) {
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  const chips = [];
+  if (payload.provider) {
+    chips.push(`<span class="chip ${payload.degraded ? "degraded" : "ok"}">${payload.provider}${payload.degraded ? " · 已降级" : ""}</span>`);
+    chips.push(`<span class="chip">${payload.model || ""}</span>`);
+  }
+  if (payload.ttft_ms != null) chips.push(`<span class="chip">首 token ${payload.ttft_ms} ms</span>`);
+  if (payload.prompt && payload.prompt.version) chips.push(`<span class="chip">prompt@${payload.prompt.version} · ${payload.prompt.sha}</span>`);
+  if (payload.tried && payload.tried.length) {
+    chips.push(`<span class="chip">跳过/失败: ${payload.tried.map(t => t.provider + (t.skipped ? "(" + t.skipped + ")" : "")).join(", ")}</span>`);
+  }
+  meta.innerHTML = chips.join("");
+  div.appendChild(meta);
+}
+
+// 按 SSE 帧（空行分隔）解析
+async function readSSE(resp, onEvent) {
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buf = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf("\n\n")) >= 0) {
+      const raw = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      const ev = {};
+      for (const line of raw.split("\n")) {
+        if (line.startsWith("event:")) ev.event = line.slice(6).trim();
+        else if (line.startsWith("data:")) ev.data = line.slice(5).trim();
+      }
+      if (ev.event) onEvent(ev.event, ev.data ? JSON.parse(ev.data) : {});
+    }
+  }
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const question = qEl.value.trim();
+  if (!question || sendBtn.disabled) return;
+  qEl.value = "";
+  sendBtn.disabled = true;
+
+  addMsg("user", question);
+  const { div, bubble } = addMsg("bot", "");
+  bubble.classList.add("cursor");
+
+  let answer = "";
+  let meta = null;
+  try {
+    const resp = await fetch("/chat/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, history, max_tokens: 256 }),
+    });
+    if (!resp.ok || !resp.body) throw new Error("HTTP " + resp.status);
+
+    await readSSE(resp, (event, data) => {
+      if (event === "meta") {
+        meta = data;
+        setMeta(div, data);
+      } else if (event === "token") {
+        answer += data.text;
+        bubble.textContent = answer;
+        log.scrollTop = log.scrollHeight;
+      } else if (event === "done") {
+        setMeta(div, Object.assign({}, meta || {}, data, { prompt: (meta || {}).prompt }));
+      } else if (event === "error") {
+        setMeta(div, { provider: data.provider || "无可用通道", degraded: true, prompt: (meta || {}).prompt, tried: data.tried });
+        const tip = document.createElement("div");
+        tip.style.color = "var(--err)";
+        tip.textContent = "\n[" + (data.error_code || "ERROR") + "] " + (data.message || "");
+        bubble.appendChild(tip);
+      }
+    });
+  } catch (err) {
+    bubble.textContent = answer + "\n[网络错误] " + err.message;
+  } finally {
+    bubble.classList.remove("cursor");
+    sendBtn.disabled = false;
+    qEl.focus();
+  }
+
+  if (answer) {
+    history.push({ role: "user", content: question });
+    history.push({ role: "assistant", content: answer });
+    if (history.length > 12) history = history.slice(-12);   // 前端也只留最近 6 轮
+  }
+});
+
+qEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    form.requestSubmit();
+  }
+});
+</script>
+</body>
+</html>

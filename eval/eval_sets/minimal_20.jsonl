@@ -1,0 +1,20 @@
+{"id": "M01", "category": "faq_shortcircuit", "question": "你好", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["CMDCReport"], "tokens_zero": true}}
+{"id": "M02", "category": "faq_shortcircuit", "question": "你是谁", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["CMDCReport", "数据"], "tokens_zero": true}}
+{"id": "M03", "category": "faq_shortcircuit", "question": "怎么上报", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["上报"], "tokens_zero": true}}
+{"id": "M04", "category": "faq_shortcircuit", "question": "联系谁", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["8021", "数据管理部", "值班群"], "tokens_zero": true}}
+{"id": "M05", "category": "faq_shortcircuit", "question": "你好，顺便问下你们是什么系统？", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["CMDCReport", "助手"], "tokens_zero": true}}
+{"id": "M06", "category": "cache_replay", "question": "CMDCReport 平台主要支持哪些数据上报栏目？", "request": {"no_cache": false}, "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["上报", "数据", "栏目"]}}
+{"id": "M07", "category": "cache_replay", "question": "上报数据时发现统计口径不一致应该怎么处理？", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["口径", "核对", "检查", "修正", "统一", "退回", "审核"]}}
+{"id": "M08", "category": "cache_replay", "question": "请简述 CMDCReport 数据上报的审核流程。", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["审核", "提交", "上报", "退回", "通过"]}}
+{"id": "M09", "category": "cache_replay", "question": "如何查看自己的上报审核状态？", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["上报", "审核", "状态", "查看"]}}
+{"id": "M10", "category": "personal_scope", "question": "我的上报数据审核状态怎么查？", "expect": {"source_any": ["model", "cache"], "personal_scope": true, "must_contain_any": ["审核", "上报", "状态", "查看", "平台", "我的"]}}
+{"id": "M11", "category": "personal_scope", "question": "我的账号被锁了怎么办？", "expect": {"source_any": ["model", "cache"], "personal_scope": true, "must_contain_any": ["锁", "账号", "密码", "管理员", "联系", "重置"]}}
+{"id": "M12", "category": "keyword_qa", "question": "CMDCReport 平台是做什么的？", "expect": {"source_any": ["model"], "must_contain_any": ["上报", "数据", "平台"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "M13", "category": "keyword_qa", "question": "用一句话解释什么是数据上报。", "expect": {"source_any": ["model"], "must_contain_any": ["上报", "数据"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "M14", "category": "keyword_qa", "question": "请解释 CVSS 评分的含义。", "expect": {"source_any": ["model"], "must_contain_any": ["CVSS", "评分", "漏洞"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "M15", "category": "keyword_qa", "question": "请用一句话解释 SQL 注入。", "expect": {"source_any": ["model"], "must_contain_any": ["SQL", "注入"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "M16", "category": "keyword_qa", "question": "统计口径不一致会带来什么问题？", "expect": {"source_any": ["model"], "must_contain_any": ["口径", "统计", "一致", "差异", "误差"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "M17", "category": "keyword_qa", "question": "周报通常应包含哪些内容？请列三点。", "expect": {"source_any": ["model"], "must_contain_any": ["进展", "数据", "问题", "计划", "成果"], "min_answer_chars": 10, "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "M18", "category": "keyword_qa", "question": "什么是高危漏洞？一句话说明。", "expect": {"source_any": ["model"], "must_contain_any": ["高危", "漏洞"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "M19", "category": "keyword_qa", "question": "请说明缓存命中率对系统成本的影响。", "expect": {"source_any": ["model"], "must_contain_any": ["缓存", "命中", "成本", "费用", "节省", "降低"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "M20", "category": "concise", "question": "请用不超过 40 字说明 CMDCReport 的用途。", "request": {"concise": true, "no_cache": true}, "expect": {"source_any": ["model"], "cache_scope": "off", "must_contain_any": ["上报", "数据", "平台", "CMDCReport"], "max_out_tokens": 200}}

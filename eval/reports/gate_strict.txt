@@ -1,0 +1,48 @@
+==============================================================================
+评测门禁报告  2026-12-27 16:19:14  mode=real  set=minimal  baseline=2026-12-27  model=deepseek-flash
+目标服务 http://127.0.0.1:8123  llm_mode=real  用例 20/20 通过  耗时 20.4s
+阈值覆盖（--override）：avg_micro_per_request.max=1.0
+==============================================================================
+【1】门禁判定（阈值来自 baseline.json thresholds）
+指标                                    实测            规则  结果      说明
+pass_rate                            1.0        >=0.95  PASS    规则判定通过率（20 条最小集至少 19 条通过）
+faq_zero_token                         0           <=0  PASS    FAQ（Frequently Asked Questions，常见问题）短路用例的 tokens 必须为 0
+hot_cache_p95_ms                     4.2         <=500  PASS    固定回放集第二次请求（应命中缓存）的 P95（第 95 百分位延迟）
+overall_p95_ms                    2570.1        <=6000  PASS    全部请求的 P95（含真实模型冷问；实测 HTTP P95 4143.7 ms）
+cache_hit_rate                       1.0         >=0.8  PASS    固定回放集上的缓存命中率（缓存键写错会让命中率掉到 0）
+trace_completeness                   1.0         >=1.0  PASS    链路完整性：每次主请求必须能取到 http.request Span（链路片段），模型回答还要有 gen_ai.chat Span
+avg_micro_per_request              294.7         <=1.0  FAIL    超过上限 1.0（实测 294.7）
+avg_micro_per_llm_call             589.4        <=2500  PASS    单次模型调用平均成本（μ元），实测 815
+llm_error_rate                       0.0         <=0.0  PASS    模型调用错误率
+→ 门禁结论：阻断（exit 1）
+
+【2】本轮成本增量（/v1/cost 前后差值；示例价目表，不是真实报价）
+  requests +26  llm_calls +13  llm_errors +0  tokens_in +759  tokens_out +3642  micro +7662（¥0.007662）
+
+【3】逐条结果
+id    category           src                ms    tok 结果  失败原因
+M01   faq_shortcircuit   shortcircuit      1.7      0 PASS  
+M02   faq_shortcircuit   shortcircuit      2.6      0 PASS  
+M03   faq_shortcircuit   shortcircuit      2.4      0 PASS  
+M04   faq_shortcircuit   shortcircuit      1.7      0 PASS  
+M05   faq_shortcircuit   shortcircuit      1.4      0 PASS  
+M06   cache_replay       cache             2.1      0 PASS  
+M07   cache_replay       cache             1.7      0 PASS  
+M08   cache_replay       cache             2.1      0 PASS  
+M09   cache_replay       cache             2.1      0 PASS  
+M10   personal_scope     model          1528.8    313 PASS  
+M11   personal_scope     model          1241.0    264 PASS  
+M12   keyword_qa         model          1384.9    286 PASS  
+M13   keyword_qa         model           455.9     80 PASS  
+M14   keyword_qa         model          2570.1    694 PASS  
+M15   keyword_qa         model           730.2    107 PASS  
+M16   keyword_qa         model          1997.4    394 PASS  
+M17   keyword_qa         model           879.9    178 PASS  
+M18   keyword_qa         model          1050.4    167 PASS  
+M19   keyword_qa         model          3746.5   1005 PASS  
+M20   concise            model           419.3     90 PASS  
+
+【5】历史基线留档（不参与本次 live 判定，只做趋势参照）
+  API 成本记录（2026-12-27）：avg_micro_per_request=363.0 http_p95=4143.7ms llm_p95=5505.0ms
+==============================================================================
+

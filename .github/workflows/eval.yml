@@ -1,0 +1,148 @@
+# 评测门禁流水线（GitHub Actions）
+# 仓库根包含 services/ 与 eval/；在仓库 Settings → Secrets 里配置 LLM_API_KEY。
+# 本地与 CI 跑的是同一条命令：bash eval/ci/run_ci.sh
+name: eval-gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # 每晚 18:00 UTC（UTC（Coordinated Universal Time，协调世界时） 18:00 = 北京时间次日 02:00）跑全集 50 条
+    - cron: "0 18 * * *"
+
+jobs:
+  unit:
+    name: 第 1 层 · pytest 单测（零 Token）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装依赖（生产依赖 + pytest/httpx）
+        run: |
+          pip install -r services/api/requirements.txt -r eval/requirements-dev.txt
+      - name: pytest（第一层，秒级、零费用）
+        working-directory: eval
+        run: python -m pytest tests -q
+      - name: 评测集与基线格式校验（dry-run）
+        working-directory: eval
+        run: python eval_gate.py --set minimal --dry-run
+
+  gate:
+    name: 第 2 层 · 评测门禁（真模型，最小集）
+    needs: unit
+    # 定时任务是夜间全集档，不走这条最小集（否则一天跑两遍、白花钱）
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    env:
+      LLM_MODEL: deepseek-flash
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      EVAL_BASE: http://127.0.0.1:8123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 写运行时 .env（只从 Secrets 注入，不进镜像）
+        run: |
+          cat > services/api/.env <<EOF
+          LLM_API_KEY=${LLM_API_KEY}
+          LLM_BASE_URL=https://api.deepseek.com
+          LLM_MODEL=deepseek-flash
+          LLM_MODE=real
+          OBS_ENABLED=1
+          OBS_DATA_DIR=/app/data
+          OBS_UI_DIR=/app/ui
+          EOF
+      - name: 起服务（api + redis）
+        run: docker compose -f deploy/docker-compose.api.yml up -d --build
+      - name: 等 /health 就绪（最多 60s）
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8123/health; then exit 0; fi
+            sleep 2
+          done
+          docker compose -f deploy/docker-compose.api.yml logs --tail 80
+          exit 1
+      - name: 跑门禁（退出码 0 通过 / 1 阻断）
+        if: env.LLM_API_KEY != ''
+        working-directory: eval
+        run: python eval_gate.py --set minimal --real --base http://127.0.0.1:8123
+      - name: 没配 Secret 时至少跑 dry-run
+        if: env.LLM_API_KEY == ''
+        working-directory: eval
+        run: |
+          echo "::warning::未配置 LLM_API_KEY，跳过真实评测，只跑 dry-run"
+          python eval_gate.py --set minimal --dry-run
+      - name: 失败也上传报告（才能看怎么挂的）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: |
+            eval/eval_report.txt
+            eval/eval_history.csv
+      - name: 收尾
+        if: always()
+        run: docker compose -f deploy/docker-compose.api.yml down
+
+  gate-full:
+    name: 夜间档 · 全集 50 条（真模型，schedule 触发）
+    needs: unit
+    # 只在定时触发（每天 02:00 北京时间）跑；PR（Pull Request，合并请求）档只跑 20 条最小集，省 Token（词元，模型计费与长度单位）与时间
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    env:
+      LLM_MODEL: deepseek-flash
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      EVAL_BASE: http://127.0.0.1:8123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 写运行时 .env（只从 Secrets 注入，不进镜像）
+        run: |
+          cat > services/api/.env <<EOF
+          LLM_API_KEY=${LLM_API_KEY}
+          LLM_BASE_URL=https://api.deepseek.com
+          LLM_MODEL=deepseek-flash
+          LLM_MODE=real
+          OBS_ENABLED=1
+          OBS_DATA_DIR=/app/data
+          OBS_UI_DIR=/app/ui
+          EOF
+      - name: 起服务（api + redis）
+        run: docker compose -f deploy/docker-compose.api.yml up -d --build
+      - name: 等 /health 就绪（最多 60s）
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8123/health; then exit 0; fi
+            sleep 2
+          done
+          docker compose -f deploy/docker-compose.api.yml logs --tail 80
+          exit 1
+      - name: 跑全集门禁（--set full；退出码 0 通过 / 1 阻断）
+        if: env.LLM_API_KEY != ''
+        working-directory: eval
+        run: python eval_gate.py --set full --real --base http://127.0.0.1:8123
+      - name: 没配 Secret 时至少跑 dry-run
+        if: env.LLM_API_KEY == ''
+        working-directory: eval
+        run: |
+          echo "::warning::未配置 LLM_API_KEY，跳过夜间全集真跑，只跑 dry-run"
+          python eval_gate.py --set full --dry-run
+      - name: 失败也上传报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report-full
+          path: |
+            eval/eval_report.txt
+            eval/eval_history.csv
+      - name: 收尾
+        if: always()
+        run: docker compose -f deploy/docker-compose.api.yml down

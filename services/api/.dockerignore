@@ -1,0 +1,15 @@
+# 密钥与运行时数据绝不进镜像
+.env
+.env.*
+!.env.example
+data/
+__pycache__/
+*.pyc
+*.pyo
+*.bak*
+*.pre_abbr.bak
+# 文档与实验产物不进镜像
+*.txt
+!requirements.txt
+*.json
+*.md

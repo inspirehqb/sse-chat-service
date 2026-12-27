@@ -1,0 +1,39 @@
+==============================================================================
+可观测与降本实测
+时间 2026-12-27 00:14:49 · 服务 http://192.168.164.128:8123
+health: model=deepseek-flash llm_mode=real redis=redis(REDIS_URL) workers=3 queue_max=100
+起始累计：requests=62 llm_calls=28 micro=23389 obs_enabled=True
+
+① 缓存降本：同一新问题 1 冷 + 5 热（不同 request_id，同用户同公共题）
+  冷问：source=model in=63 out=206 tokens=269 1661.7 ms
+  热问：sources=['cache', 'cache', 'cache', 'cache', 'cache'] tokens=[0, 0, 0, 0, 0] ms=[1.9, 2.3, 0.8, 0.8, 1.6]
+  6 次总成本 444 μ元；若 6 次都走模型 ≈ 2664 μ元 → 省 2220 μ元（83.3%），命中率 83%
+
+② 规则短路：8 条 FAQ 变体 + 4 条真问题（混合问）
+  8 条 FAQ 命中短路 8/8；4 条真问题都走了模型：['model', 'model', 'model', 'model']
+  增量：requests=18（含 /v1/auth/token 等 HTTP 调用） llm_calls=4 shortcircuits=8 micro=3741；若 FAQ 也走模型，按平均单次 935 μ元 估 ≈ 多花 7482 μ元
+
+③ 上下文裁剪：6 轮历史，trim=False vs True（各 3 次，同一问题 + no_cache，控制变量）
+  不裁剪：in_tokens=[148, 148, 148] 合计 444
+  裁剪：  in_tokens=[122, 122, 122] 合计 366 → 输入省 17.6%（真实模型）
+
+④ 输出约束：concise=False vs True（各 2 次，同一问题 + no_cache）
+  不约束：out_tokens=[340, 392] 合计 732，字数 727
+  约束：  out_tokens=[146, 98] 合计 244，字数 63 → 输出省 66.7%
+
+⑤ 消融表：base / trim / concise / trim+concise（每组 2 题 × no_cache，同一问题集，平均入 / 出 token 与成本）
+  配置                入tokens  出tokens  总tokens     成本μ元     平均字数     平均ms
+  base                  291     1647     1938     3439      353     3863
+  trim                  239      945     1184     2010      385     2637
+  concise               305      187      492      526       36      842
+  trim+concise          253      172      425      471       50      600
+
+⑥ 异步任务 + trace：提交 1 个 /v1/tasks，读 trace 看 Span 树
+  任务 status=done tokens=1178 trace=14360ce4d47a4a30a84641ed37e516da
+  Span：['http.request 44ms', 'gen_ai.chat 1420ms', 'tool.list_vulns 50ms', 'gen_ai.chat 3680ms', 'task 5153ms']
+  增量：requests=14 llm_calls=2 micro=2156（任务 2 次模型调用 = plan + answer）
+
+==============================================================================
+实测结束累计（服务启动以来）：requests=119 llm_calls=53 tokens_in=5535 tokens_out=20213 micro=43197（¥0.043197）
+缓存 命中/未命中 10/31（0.2439） · 短路 16 · 任务 done/submitted 2/2
+延迟 P50/P95/P99：HTTP 43.4/4143.7/5928.8 ms，模型 2031.2/5505.0/10230.0 ms

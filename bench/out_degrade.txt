@@ -1,0 +1,9 @@
+﻿[1] provider=ollama model=qwen2.5:0.5b degraded=True ttft=876.9ms
+    前置失败通道: [{'provider': 'primary', 'error': 'RetryableError: 故障注入：该通道不可用（503）', 'elapsed_ms': 456.8}]
+    降级切换耗时 = 失败通道 457ms + 降级通道首 token 876.9ms = 1334ms ｜ 总输出 24 tokens / 1753.3ms
+[2] provider=ollama model=qwen2.5:0.5b degraded=True ttft=34.4ms
+    前置失败通道: [{'provider': 'primary', 'error': 'RetryableError: 故障注入：该通道不可用（503）', 'elapsed_ms': 484.5}]
+    降级切换耗时 = 失败通道 484ms + 降级通道首 token 34.4ms = 519ms ｜ 总输出 24 tokens / 950.5ms
+[3] provider=ollama model=qwen2.5:0.5b degraded=True ttft=34.1ms
+    前置失败通道: [{'provider': 'primary', 'error': 'RetryableError: 故障注入：该通道不可用（503）', 'elapsed_ms': 492.0}]
+    降级切换耗时 = 失败通道 492ms + 降级通道首 token 34.1ms = 526ms ｜ 总输出 24 tokens / 913.2ms

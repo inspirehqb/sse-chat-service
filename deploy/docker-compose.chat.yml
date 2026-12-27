@@ -1,0 +1,15 @@
+# 流式对话服务：docker compose -f deploy/docker-compose.chat.yml up -d --build
+name: sse-chat
+
+services:
+  chat:
+    build:
+      context: ../services/chat
+    image: chat-service:20261227
+    env_file:
+      - ../services/chat/.env
+    environment:
+      PRIMARY_MODEL: deepseek-flash
+    ports:
+      - "${CHAT_BIND:-0.0.0.0}:8011:8011"
+    restart: unless-stopped

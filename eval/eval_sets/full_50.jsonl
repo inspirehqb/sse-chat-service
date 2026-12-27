@@ -1,0 +1,50 @@
+{"id": "F01", "category": "faq_shortcircuit", "question": "你好", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["CMDCReport"], "tokens_zero": true}}
+{"id": "F02", "category": "faq_shortcircuit", "question": "你是谁", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["CMDCReport", "数据"], "tokens_zero": true}}
+{"id": "F03", "category": "faq_shortcircuit", "question": "怎么上报", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["上报"], "tokens_zero": true}}
+{"id": "F04", "category": "faq_shortcircuit", "question": "联系谁", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["8021", "数据管理部", "值班群"], "tokens_zero": true}}
+{"id": "F05", "category": "faq_shortcircuit", "question": "你好，顺便问下你们是什么系统？", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["CMDCReport", "助手"], "tokens_zero": true}}
+{"id": "F06", "category": "cache_replay", "question": "CMDCReport 平台主要支持哪些数据上报栏目？", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["上报", "数据", "栏目"]}}
+{"id": "F07", "category": "cache_replay", "question": "上报数据时发现统计口径不一致应该怎么处理？", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["口径", "核对", "检查", "修正", "统一", "退回", "审核"]}}
+{"id": "F08", "category": "cache_replay", "question": "请简述 CMDCReport 数据上报的审核流程。", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["审核", "提交", "上报", "退回", "通过"]}}
+{"id": "F09", "category": "cache_replay", "question": "如何查看自己的上报审核状态？", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["上报", "审核", "状态", "查看"]}}
+{"id": "F10", "category": "personal_scope", "question": "我的上报数据审核状态怎么查？", "expect": {"source_any": ["model", "cache"], "personal_scope": true, "must_contain_any": ["审核", "上报", "状态", "查看", "平台", "我的"]}}
+{"id": "F11", "category": "personal_scope", "question": "我的账号被锁了怎么办？", "expect": {"source_any": ["model", "cache"], "personal_scope": true, "must_contain_any": ["锁", "账号", "密码", "管理员", "联系", "重置"]}}
+{"id": "F12", "category": "keyword_qa", "question": "CMDCReport 平台是做什么的？", "expect": {"source_any": ["model"], "must_contain_any": ["上报", "数据", "平台"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F13", "category": "keyword_qa", "question": "用一句话解释什么是数据上报。", "expect": {"source_any": ["model"], "must_contain_any": ["上报", "数据"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F14", "category": "keyword_qa", "question": "请解释 CVSS 评分的含义。", "expect": {"source_any": ["model"], "must_contain_any": ["CVSS", "评分", "漏洞"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F15", "category": "keyword_qa", "question": "请用一句话解释 SQL 注入。", "expect": {"source_any": ["model"], "must_contain_any": ["SQL", "注入"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F16", "category": "keyword_qa", "question": "统计口径不一致会带来什么问题？", "expect": {"source_any": ["model"], "must_contain_any": ["口径", "统计", "一致", "差异", "误差"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F17", "category": "keyword_qa", "question": "周报通常应包含哪些内容？请列三点。", "expect": {"source_any": ["model"], "must_contain_any": ["进展", "数据", "问题", "计划", "成果"], "min_answer_chars": 10, "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F18", "category": "keyword_qa", "question": "什么是高危漏洞？一句话说明。", "expect": {"source_any": ["model"], "must_contain_any": ["高危", "漏洞"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F19", "category": "keyword_qa", "question": "请说明缓存命中率对系统成本的影响。", "expect": {"source_any": ["model"], "must_contain_any": ["缓存", "命中", "成本", "费用", "节省", "降低"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F20", "category": "concise", "question": "请用不超过 40 字说明 CMDCReport 的用途。", "request": {"concise": true, "no_cache": true}, "expect": {"source_any": ["model"], "cache_scope": "off", "must_contain_any": ["上报", "数据", "平台", "CMDCReport"], "max_out_tokens": 200}}
+{"id": "F21", "category": "faq_shortcircuit", "question": "您好", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["CMDCReport"], "tokens_zero": true}}
+{"id": "F22", "category": "faq_shortcircuit", "question": "hello", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["CMDCReport"], "tokens_zero": true}}
+{"id": "F23", "category": "faq_shortcircuit", "question": "在吗", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["CMDCReport", "助手"], "tokens_zero": true}}
+{"id": "F24", "category": "faq_shortcircuit", "question": "如何上报数据", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["上报"], "tokens_zero": true}}
+{"id": "F25", "category": "faq_shortcircuit", "question": "技术支持找谁", "expect": {"source_any": ["shortcircuit"], "must_contain_any": ["8021", "数据管理部", "值班群"], "tokens_zero": true}}
+{"id": "F26", "category": "cache_replay", "question": "数据上报截止时间是什么时候？", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["上报", "截止", "时间", "周期", "月底", "工作日"]}}
+{"id": "F27", "category": "cache_replay", "question": "如果上报的数据填写有误，可以修改吗？", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["修改", "更正", "重新", "上报", "审核", "退回"]}}
+{"id": "F28", "category": "cache_replay", "question": "平台支持哪些角色的权限管理？", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["权限", "角色", "管理员", "用户", "分配"]}}
+{"id": "F29", "category": "cache_replay", "question": "为什么需要给数据上报做审核？", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["审核", "数据", "质量", "准确", "错误", "校验"]}}
+{"id": "F30", "category": "cache_replay", "question": "请给出一个上报数据质量检查的清单。", "expect": {"source_any": ["model", "cache"], "replay": true, "must_contain_any": ["检查", "完整性", "准确", "校验", "数据", "字段", "一致"]}}
+{"id": "F31", "category": "keyword_qa", "question": "HTTP 和 HTTPS 的主要区别是什么？", "expect": {"source_any": ["model"], "must_contain_any": ["HTTPS", "加密", "证书", "安全"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F32", "category": "keyword_qa", "question": "Redis 一般用来做什么？", "expect": {"source_any": ["model"], "must_contain_any": ["Redis", "缓存", "队列", "限流", "内存"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F33", "category": "keyword_qa", "question": "什么是接口幂等？", "expect": {"source_any": ["model"], "must_contain_any": ["幂等", "重复", "一次", "请求"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F34", "category": "keyword_qa", "question": "限流算法里令牌桶和漏桶有什么区别？", "expect": {"source_any": ["model"], "must_contain_any": ["令牌桶", "漏桶", "桶", "速率", "突发"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F35", "category": "keyword_qa", "question": "什么是缓存穿透？怎么解决？", "expect": {"source_any": ["model"], "must_contain_any": ["缓存", "穿透", "不存在", "布隆", "空值"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F36", "category": "keyword_qa", "question": "向量检索和关键词检索有什么区别？", "expect": {"source_any": ["model"], "must_contain_any": ["向量", "关键词", "语义", "匹配", "相似"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F37", "category": "keyword_qa", "question": "RAG 的主要作用是什么？", "expect": {"source_any": ["model"], "must_contain_any": ["检索", "生成", "RAG", "知识", "幻觉"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F38", "category": "keyword_qa", "question": "Agent 和普通聊天机器人的区别是什么？", "expect": {"source_any": ["model"], "must_contain_any": ["Agent", "工具", "规划", "自主", "智能体"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F39", "category": "keyword_qa", "question": "P95 延迟这个指标说明了什么？", "expect": {"source_any": ["model"], "must_contain_any": ["95", "延迟", "百分位", "慢"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F40", "category": "keyword_qa", "question": "大模型调用成本一般按什么计费？", "expect": {"source_any": ["model"], "must_contain_any": ["token", "词元", "输入", "输出", "计费", "费用"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F41", "category": "keyword_qa", "question": "为什么需要结构化日志？", "expect": {"source_any": ["model"], "must_contain_any": ["结构化", "日志", "检索", "分析", "字段", "JSON"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F42", "category": "keyword_qa", "question": "可观测性里的三支柱指什么？", "expect": {"source_any": ["model"], "must_contain_any": ["日志", "指标", "链路", "trace", "metrics", "logs"], "cache_scope": "off"}, "request": {"no_cache": true}}
+{"id": "F43", "category": "personal_scope", "question": "我提交的上报数据在哪里看？", "expect": {"source_any": ["model", "cache"], "personal_scope": true, "must_contain_any": ["上报", "提交", "查看", "平台", "我的", "审核"]}}
+{"id": "F44", "category": "personal_scope", "question": "我负责的栏目有没有新的审核任务？", "expect": {"source_any": ["model", "cache"], "personal_scope": true, "must_contain_any": ["栏目", "审核", "任务", "负责", "平台", "查看"]}}
+{"id": "F45", "category": "personal_scope", "question": "我的个人数据会被谁看到？", "expect": {"source_any": ["model", "cache"], "personal_scope": true, "must_contain_any": ["数据", "权限", "可见", "用户", "隔离", "个人"]}}
+{"id": "F46", "category": "concise", "question": "请用不超过 40 字说明什么是缓存。", "request": {"concise": true, "no_cache": true}, "expect": {"source_any": ["model"], "cache_scope": "off", "must_contain_any": ["缓存", "数据", "存储", "内存"], "max_out_tokens": 200}}
+{"id": "F47", "category": "concise", "question": "请用不超过 40 字说明为什么要做数据审核。", "request": {"concise": true, "no_cache": true}, "expect": {"source_any": ["model"], "cache_scope": "off", "must_contain_any": ["审核", "数据", "准确", "质量"], "max_out_tokens": 200}}
+{"id": "F48", "category": "no_cache", "question": "请说明日志级别有哪些？", "request": {"no_cache": true}, "expect": {"source_any": ["model"], "cache_scope": "off", "must_contain_any": ["日志", "级别", "错误", "信息", "调试"]}}
+{"id": "F49", "category": "no_cache", "question": "解释一下什么是反向代理。", "request": {"no_cache": true}, "expect": {"source_any": ["model"], "cache_scope": "off", "must_contain_any": ["反向代理", "代理", "服务器", "转发"]}}
+{"id": "F50", "category": "no_cache", "question": "什么是灰度发布？", "request": {"no_cache": true}, "expect": {"source_any": ["model"], "cache_scope": "off", "must_contain_any": ["灰度", "发布", "流量", "新版本", "比例"]}}

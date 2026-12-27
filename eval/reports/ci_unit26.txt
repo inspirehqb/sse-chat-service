@@ -1,0 +1,17 @@
+[run_ci] 解释器：python3
+[run_ci] 门禁目录：/opt/project/sse-chat-service/eval  模式：dry-run  评测集：minimal
+─────────────────────────────────────────────────────────────────────────
+[run_ci] 第 1 层：pytest 单测（零 Token）
+[run_ci] 本机 python 没有 pytest，改用容器跑第 1 层（agent-api:20261227）
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+..........................                                               [100%]
+─────────────────────────────────────────────────────────────────────────
+[run_ci] 第 2 层：eval_gate --dry-run（只校验基线与评测集格式，不联网不花钱）
+[eval_gate] dry-run：基线 version=2026-12-27 thresholds=9 条；评测集 minimal：20 条，格式错误 0 个
+[eval_gate] 分类分布：cache_replay=4，concise=1，faq_shortcircuit=5，keyword_qa=8，personal_scope=2
+[eval_gate] 阈值：pass_rate(min=0.95)，faq_zero_token(max=0)，hot_cache_p95_ms(max=500)，overall_p95_ms(max=6000)，cache_hit_rate(min=0.8)，trace_completeness(min=1.0)，avg_micro_per_request(max=2500)，avg_micro_per_llm_call(max=2500)，llm_error_rate(max=0.0)
+[eval_gate] dry-run 通过（未调用模型、未写 eval_history.csv）
+─────────────────────────────────────────────────────────────────────────
+[run_ci] 门禁通过（exit 0）
